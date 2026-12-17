@@ -1,4 +1,3 @@
-
 import os
 import unicodedata
 from urllib.parse import urljoin
@@ -37,45 +36,104 @@ def obtener_pagina_ndd(contexto):
 
 def iniciar_sesion_si_es_necesario(pagina):
 
+    print("\n====================================")
+    print("       INICIANDO SESIÓN NDD")
+    print("====================================")
+
     pagina.goto(
-        URL_USUARIOS,
-        wait_until="domcontentloaded"
+        URL_NDD,
+        wait_until="domcontentloaded",
+        timeout=30000
     )
 
     campo_usuario = pagina.locator(
         "#login-company-input-logon"
     )
 
-    if campo_usuario.count() > 0 and campo_usuario.is_visible():
+    try:
+        campo_usuario.wait_for(
+            state="visible",
+            timeout=15000
+        )
 
-        print("NDD solicita iniciar sesión.")
+        print("Formulario de acceso detectado.")
 
         if not USUARIO or not PASSWORD:
             raise Exception(
-                "Faltan las credenciales en el archivo .env"
+                "Faltan NDD_USER o NDD_PASSWORD en el archivo .env"
             )
+
+        campo_password = pagina.locator(
+            "#login-company-input-password"
+        )
+
+        campo_password.wait_for(
+            state="visible",
+            timeout=10000
+        )
+
+        print("Ingresando usuario...")
 
         campo_usuario.fill(USUARIO)
 
-        pagina.locator(
-            "#login-company-input-password"
-        ).fill(PASSWORD)
+        print("Ingresando contraseña...")
 
-        pagina.get_by_role(
+        campo_password.fill(PASSWORD)
+
+        print("Verificando campos...")
+
+        if campo_usuario.input_value() != USUARIO:
+            raise Exception(
+                "El usuario no se ingresó correctamente."
+            )
+
+        if not campo_password.input_value():
+            raise Exception(
+                "El campo de contraseña está vacío."
+            )
+
+        boton_acceder = pagina.get_by_role(
             "button",
             name="Acceder"
-        ).click()
-
-        pagina.wait_for_timeout(3000)
-
-        pagina.goto(
-            URL_USUARIOS,
-            wait_until="domcontentloaded"
         )
 
-    else:
+        boton_acceder.wait_for(
+            state="visible",
+            timeout=10000
+        )
 
-        print("Sesión de NDD ya iniciada.")
+        if not boton_acceder.is_enabled():
+            raise Exception(
+                "El botón Acceder está deshabilitado."
+            )
+
+        print("Presionando Acceder...")
+
+        boton_acceder.click()
+
+        pagina.wait_for_url(
+            lambda url: "/login/company" not in str(url),
+            timeout=20000
+        )
+
+        print("Inicio de sesión completado.")
+
+    except Exception as error:
+
+        if "/login/company" in pagina.url:
+            print("\nNo se pudo completar el inicio de sesión.")
+            print("Detalle:", error)
+            raise
+
+        print("La sesión ya estaba iniciada o fue redirigida.")
+
+    print("\nAbriendo listado de usuarios...")
+
+    pagina.goto(
+        URL_USUARIOS,
+        wait_until="domcontentloaded",
+        timeout=30000
+    )
 
     pagina.locator(
         'input[placeholder="Buscar"]'
@@ -83,6 +141,8 @@ def iniciar_sesion_si_es_necesario(pagina):
         state="visible",
         timeout=30000
     )
+
+    print("Listado de usuarios disponible.")
 
 
 def detectar_estado_pin(pagina):
@@ -153,6 +213,90 @@ def detectar_estado_pin(pagina):
     raise Exception(
         "No se pudo identificar el estado de Código PIN."
     )
+
+
+def obtener_valor_pin(pagina):
+
+    print("\nLeyendo valor del Código PIN...")
+
+    try:
+
+        valor = pagina.evaluate("""
+            () => {
+                const titulos = Array.from(
+                    document.querySelectorAll(
+                        "dt.ndd-ng-data-group__title"
+                    )
+                );
+
+                const titulo = titulos.find(
+                    elemento =>
+                        elemento.textContent.trim() === "Código PIN"
+                );
+
+                if (!titulo) {
+                    return "";
+                }
+
+                let contenedor = titulo.parentElement;
+
+                while (contenedor) {
+
+                    const valor = contenedor.querySelector(
+                        "span.ndd-ng-data-item__value"
+                    );
+
+                    if (valor) {
+                        return valor.textContent.trim();
+                    }
+
+                    contenedor = contenedor.parentElement;
+                }
+
+                return "";
+            }
+        """)
+
+    except Exception:
+        return ""
+
+    valor = (valor or "").strip()
+
+    if valor == "-":
+        return ""
+
+    if valor and set(valor) <= {"•", "*", "·", "●", "x", "X", "?"}:
+
+        try:
+
+            titulo = pagina.locator(
+                "dt.ndd-ng-data-group__title"
+            ).get_by_text("Código PIN", exact=True)
+
+            contenedor = titulo.locator(
+                "xpath=ancestor::*[.//span[contains(@class,'ndd-ng-data-item__value')]][1]"
+            )
+
+            boton = contenedor.locator("button, .fa-eye, .fa-eye-slash")
+
+            if boton.count() > 0:
+
+                boton.first.click()
+                pagina.wait_for_timeout(500)
+
+                nuevo = contenedor.locator(
+                    "span.ndd-ng-data-item__value"
+                ).first.inner_text().strip()
+
+                if nuevo and not set(nuevo) <= {"•", "*", "·", "●"}:
+                    valor = nuevo
+
+        except Exception:
+            pass
+
+    print("Valor PIN obtenido:", valor if valor else "(vacío)")
+
+    return valor
 
 
 def generar_pin_automaticamente(pagina):
@@ -227,10 +371,6 @@ def generar_pin_automaticamente(pagina):
             "NDD indica que el formulario tiene campos inválidos."
         )
 
-    # CORRECCIÓN:
-    # El botón se busca directamente en la página,
-    # no dentro del formulario.
-
     boton_enviar = pagina.locator(
         "#ndd-ng-button-save"
     )
@@ -247,19 +387,13 @@ def generar_pin_automaticamente(pagina):
 
     boton_enviar.scroll_into_view_if_needed()
 
-    print("\n====================================")
-    print("       ENVIANDO A NDD")
-    print("====================================")
+    print("\nEnviando solicitud a NDD...")
 
-    print("Pulsando el botón Enviar...")
-
-    # Un solo clic. No repetir automáticamente.
     boton_enviar.click(
         timeout=15000
     )
 
-    print("Clic realizado correctamente.")
-    print("Esperando respuesta del portal...")
+    print("Clic realizado. No se repetirá el envío.")
 
     confirmacion_formulario = False
 
@@ -272,32 +406,13 @@ def generar_pin_automaticamente(pagina):
 
         confirmacion_formulario = True
 
-        print("\nNDD cerró el formulario.")
+        print("NDD cerró el formulario.")
 
     except Exception:
 
-        print("\nEl formulario continúa visible.")
+        print("El formulario continúa visible.")
 
         try:
-
-            errores = formulario.locator(
-                ":invalid"
-            ).evaluate_all("""
-                elementos => elementos.map(elemento => ({
-                    id: elemento.id,
-                    nombre: elemento.name,
-                    mensaje: elemento.validationMessage
-                }))
-            """)
-
-            if errores:
-                print("Errores de validación:", errores)
-
-        except Exception:
-            pass
-
-        try:
-
             mensajes = formulario.locator(
                 '[role="alert"], .alert, .invalid-feedback'
             ).all_inner_texts()
@@ -314,31 +429,17 @@ def generar_pin_automaticamente(pagina):
         except Exception:
             pass
 
-    print("\n====================================")
-    print("       VERIFICANDO RESULTADO")
-    print("====================================")
-
-    print("Intervalo de actualización: 10 segundos.")
+    print("\nVerificando estado de la solicitud...")
 
     intento = 0
-
-    # No se vuelve a pulsar Enviar.
-    # Solo se comprueba el resultado de la solicitud.
 
     while True:
 
         intento += 1
 
-        print("\n------------------------------------")
-        print("VERIFICACIÓN DEL PIN")
-        print("Intento:", intento)
-        print("------------------------------------")
-
-        print("Esperando 10 segundos...")
+        print("\nVerificación:", intento)
 
         pagina.wait_for_timeout(10000)
-
-        print("Actualizando página de Autenticación...")
 
         pagina.reload(
             wait_until="domcontentloaded"
@@ -346,42 +447,22 @@ def generar_pin_automaticamente(pagina):
 
         try:
 
-            pagina.locator(
-                "dt.ndd-ng-data-group__title"
-            ).get_by_text(
-                "Código PIN",
-                exact=True
-            ).wait_for(
-                state="visible",
-                timeout=30000
-            )
-
             estado = detectar_estado_pin(pagina)
 
         except Exception as error:
 
-            print("\nNo se pudo validar el estado todavía.")
-            print("Detalle:", error)
-            print("Se volverá a consultar en 10 segundos.")
-
+            print("No se pudo validar todavía:", error)
             continue
 
         if estado == "PIN EXISTENTE":
 
-            print("\n====================================")
-            print("       PIN REGISTRADO EN NDD")
-            print("====================================")
-
-            print("NDD ya registra el PIN.")
-            print("No se mostrará ni almacenará su valor.")
-            print("====================================")
+            print("\nPIN REGISTRADO EN NDD.")
 
             return True
 
-        print("\nNDD todavía muestra SIN PIN.")
+        print("NDD todavía muestra SIN PIN.")
 
         if not confirmacion_formulario:
-
             print(
                 "El formulario no confirmó su cierre. "
                 "No se repetirá el envío."
@@ -415,9 +496,11 @@ def consultar_usuario(contexto, login_buscar):
 
         buscador.fill(login_buscar)
 
-        pagina.locator(
+        boton_buscar = pagina.locator(
             "span.fa.fa-search"
-        ).click()
+        )
+
+        boton_buscar.click()
 
         pagina.locator(
             "table tbody"
@@ -512,13 +595,14 @@ def consultar_usuario(contexto, login_buscar):
 
         estado_pin = detectar_estado_pin(pagina)
 
+        valor_pin = obtener_valor_pin(pagina)
+
         accion_pin = "SIN CAMBIOS"
 
         if estado_pin == "PIN EXISTENTE":
 
             print("\nEl usuario ya tiene PIN.")
             print("Se conserva el PIN actual.")
-            print("No se generará otro.")
 
         elif estado_pin == "SIN PIN":
 
@@ -529,6 +613,8 @@ def consultar_usuario(contexto, login_buscar):
             estado_pin = "PIN EXISTENTE"
             accion_pin = "GENERADO Y ENVIADO"
 
+            valor_pin = obtener_valor_pin(pagina)
+
         print("\n====================================")
         print("       CONSULTA NDD COMPLETADA")
         print("====================================")
@@ -537,15 +623,14 @@ def consultar_usuario(contexto, login_buscar):
         print("Login:", login)
         print("Estado final:", estado_pin)
         print("Acción:", accion_pin)
-        print("Pestaña NDD reutilizable.")
-
-        print("====================================")
+        print("PIN:", valor_pin if valor_pin else "(no visible)")
 
         return {
             "nombre": nombre,
             "login": login,
             "estado_pin": estado_pin,
-            "accion_pin": accion_pin
+            "accion_pin": accion_pin,
+            "pin": valor_pin
         }
 
     except Exception as error:

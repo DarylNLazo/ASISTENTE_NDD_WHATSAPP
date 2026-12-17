@@ -1,4 +1,3 @@
-
 import re
 import os
 import json
@@ -323,6 +322,13 @@ def enviar_notificacion_whatsapp(pagina, resultado):
     estado_pin = resultado["estado_pin"]
     accion_pin = resultado["accion_pin"]
 
+    pin = (resultado.get("pin") or "").strip()
+
+    if pin:
+        bloque_pin = f"Código PIN: {pin}\n"
+    else:
+        bloque_pin = "Código PIN: no visible en NDD\n"
+
     if accion_pin == "GENERADO Y ENVIADO":
 
         estado = "PIN GENERADO Y ENVIADO"
@@ -352,7 +358,8 @@ def enviar_notificacion_whatsapp(pagina, resultado):
         "ASISTENTE NDD - SOLICITUD PROCESADA\n\n"
         f"Usuario: {nombre}\n"
         f"Login: {login}\n"
-        f"Estado: {estado}\n\n"
+        f"Estado: {estado}\n"
+        f"{bloque_pin}\n"
         f"Resultado: {detalle}"
     )
 
@@ -802,6 +809,7 @@ def abrir_whatsapp(al_recibir_solicitud):
                     contexto.close()
 
                 except Exception:
+
                     pass
 
             print("Navegador cerrado.")

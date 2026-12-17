@@ -1,4 +1,3 @@
-
 import csv
 import os
 import unicodedata
@@ -150,6 +149,7 @@ def procesar_solicitud(datos, contexto):
     login_encontrado = resultado["login"]
     estado_pin = resultado["estado_pin"]
     accion_pin = resultado.get("accion_pin", "SIN CAMBIOS")
+    valor_pin = resultado.get("pin", "")
 
     # El login siempre debe coincidir.
     login_coincide = (
@@ -241,6 +241,7 @@ def procesar_solicitud(datos, contexto):
         "login": login_encontrado,
         "estado_pin": estado_pin,
         "accion_pin": accion_pin,
+        "pin": valor_pin,
         "resultado": resultado_final
     }
 
