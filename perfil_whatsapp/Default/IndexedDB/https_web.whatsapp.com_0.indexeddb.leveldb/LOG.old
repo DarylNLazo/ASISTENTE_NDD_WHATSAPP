@@ -1,0 +1,14 @@
+2026/12/16-18:36:50.199 6830 Reusing MANIFEST D:\ASISTENTE_NDD_WHATSAPP\perfil_whatsapp\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/12/16-18:36:50.201 6830 Recovering log #63
+2026/12/16-18:36:50.279 6830 Reusing old log D:\ASISTENTE_NDD_WHATSAPP\perfil_whatsapp\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000063.log 
+2026/12/16-18:40:25.147 6830 Level-0 table #69: started
+2026/12/16-18:40:25.240 6830 Level-0 table #69: 1491741 bytes OK
+2026/12/16-18:40:25.245 6830 Delete type=0 #63
+2026/12/16-18:40:25.343 6830 Compacting 1@1 + 2@2 files
+2026/12/16-18:40:25.563 6830 Generated table #70@1: 17397 keys, 2306841 bytes
+2026/12/16-18:40:25.718 6830 Generated table #71@1: 33648 keys, 1823137 bytes
+2026/12/16-18:40:25.719 6830 Compacted 1@1 + 2@2 files => 4129978 bytes
+2026/12/16-18:40:25.722 6830 compacted to: files[ 0 0 2 0 0 0 0 ]
+2026/12/16-18:40:25.723 6830 Delete type=2 #65
+2026/12/16-18:40:25.723 6830 Delete type=2 #66
+2026/12/16-18:40:25.723 6830 Delete type=2 #69
